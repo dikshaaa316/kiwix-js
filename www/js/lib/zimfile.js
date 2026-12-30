@@ -326,10 +326,11 @@ ZIMFile.prototype.setListings = function (listings) {
     var that = this;
     // If we are in a legacy ZIM archive, we need to calculate the true article count (of entries in the A namespace)
     // This effectively emulates the v1 article pointerlist
-    if (this.minorVersion === 0) {
+    var legacyCountPromise = Promise.resolve();
+    if (this.minorVersion === 0 && that.entryCount > 0) {
         // Initiate a binary search for the first or last article
         var getArticleIndexByOrdinal = function (ordinal) {
-            return util.binarySearch(0, that.entryCount, function (i) {
+            return Promise.resolve(util.binarySearch(0, that.entryCount, function (i) {
                 return that.dirEntryByTitleIndex(i).then(function (dirEntry) {
                     var ns = dirEntry.namespace;
                     var url = ns + '/' + dirEntry.getTitleOrUrl();
@@ -338,11 +339,11 @@ ZIMFile.prototype.setListings = function (listings) {
                     else if (prefix > ns) return 1;
                     return prefix < url ? -1 : 1;
                 });
-            }, true).then(function (index) {
+            }, true)).then(function (index) {
                 return index;
             });
         };
-        getArticleIndexByOrdinal('first').then(function (idxFirstArticle) {
+        legacyCountPromise = getArticleIndexByOrdinal('first').then(function (idxFirstArticle) {
             return getArticleIndexByOrdinal('last').then(function (idxLastArticle) {
                 // Technically idxLastArticle points to the entry after the last article in the 'A' namespace,
                 // We subtract the first from the last to get the number of entries in the 'A' namespace
@@ -402,9 +403,12 @@ ZIMFile.prototype.setListings = function (listings) {
             return listingAccessor(listings.pop());
         }).catch(function (err) {
             console.warn('There was an error accessing a Directory Listing', err);
+            return listingAccessor(listings.pop());
         });
     };
-    return listingAccessor(listings.pop());
+    return legacyCountPromise.then(function () {
+        return listingAccessor(listings.pop());
+    });
 };
 
 /**
