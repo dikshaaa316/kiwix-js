@@ -257,7 +257,10 @@ var settingsStore = {
             return null;
         }
         if (params.storeType !== 'local_storage') {
-            return decodeURIComponent(document.cookie.replace(new RegExp('(?:(?:^|.*;)\\s*' + encodeURIComponent(sKey).replace(/[-.+*\\]/g, '\\$&') + '\\s*\\=\\s*([^;]*).*$)|^.*$'), '$1')) || null;
+            if (!settingsStore.hasItem(sKey)) {
+                return null;
+            }
+            return decodeURIComponent(document.cookie.replace(new RegExp('(?:(?:^|.*;)\\s*' + encodeURIComponent(sKey).replace(/[-.+*\\]/g, '\\$&') + '\\s*\\=\\s*([^;]*).*$)|^.*$'), '$1'));
         } else {
             return localStorage.getItem(keyPrefix + sKey);
         }
