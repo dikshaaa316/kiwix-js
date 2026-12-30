@@ -1274,15 +1274,34 @@ function handleMessageChannelByLibzim (event) {
  *
  * @param {String} value The chosen content injection mode : 'jquery' or 'serviceworker'
  */
+function applyContentInjectionMode (mode) {
+    params.serviceWorkerLocal = mode === 'serviceworkerlocal';
+    params.contentInjectionMode = params.serviceWorkerLocal ? 'serviceworker' : mode;
+}
+
+function restoreContentInjectionModeFromSettings () {
+    var storedMode = settingsStore.getItem('contentInjectionMode');
+    if (storedMode) {
+        applyContentInjectionMode(storedMode);
+    } else {
+        params.serviceWorkerLocal = false;
+    }
+    // Change the radio buttons accordingly
+    switch (storedMode) {
+    case 'serviceworker':
+        document.getElementById('serviceworkerModeRadio').checked = true;
+        break;
+    case 'serviceworkerlocal':
+        document.getElementById('serviceworkerLocalModeRadio').checked = true;
+        break;
+    }
+}
+
 function setContentInjectionMode (value) {
     console.debug('Setting content injection mode to', value);
     params.oldInjectionMode = params.serviceWorkerLocal ? 'serviceworkerlocal' : params.contentInjectionMode;
-    params.serviceWorkerLocal = false;
-    if (value === 'serviceworkerlocal') {
-        value = 'serviceworker';
-        params.serviceWorkerLocal = true;
-    }
-    params.contentInjectionMode = value;
+    applyContentInjectionMode(value);
+    value = params.contentInjectionMode;
     params.originalContentInjectionMode = null;
     var message;
     if (value === 'jquery') {
@@ -2249,16 +2268,7 @@ async function archiveReadyCallback (archive) {
     params.isWikimediaZim = /wikipedia|wikimedia|wikivoyage|mdwiki|wiktionary|wikibooks|wikiquote|wikisource|wikinews|wikiversity/i.test(archive.file.name);
     // Set contentInjectionMode to serviceWorker when opening a new archive in case the user switched to Restricted Mode/jquery Mode when opening the previous archive
     if (params.contentInjectionMode === 'jquery') {
-        params.contentInjectionMode = settingsStore.getItem('contentInjectionMode');
-        // Change the radio buttons accordingly
-        switch (settingsStore.getItem('contentInjectionMode')) {
-        case 'serviceworker':
-            document.getElementById('serviceworkerModeRadio').checked = true;
-            break;
-        case 'serviceworkerlocal':
-            document.getElementById('serviceworkerLocalModeRadio').checked = true;
-            break;
-        }
+        restoreContentInjectionModeFromSettings();
     }
     if (settingsStore.getItem('trustedZimFiles') === null) {
         settingsStore.setItem('trustedZimFiles', '', Infinity);
