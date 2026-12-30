@@ -191,8 +191,9 @@ function idxDB (keyOrCommand, valueOrCallback, callback) {
     open.onerror = function () {
         // Suppress error reporting if testing (older versions of Firefox support indexedDB but cannot use it with
         // the file:// protocol, so will report an error)
-        if (assetsCache.capability !== 'test') {
-            console.error('IndexedDB failed to open: ' + open.error.message);
+        if (typeof assetsCache === 'undefined' || !assetsCache || assetsCache.capability !== 'test') {
+            var errorMessage = open.error && open.error.message ? open.error.message : open.error;
+            console.error('IndexedDB failed to open: ' + errorMessage);
         }
         rtnFn(false);
     };
