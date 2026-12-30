@@ -444,7 +444,7 @@ ZIMArchive.prototype.findDirEntriesWithPrefixCaseSensitive = function (prefix, s
         var vDirEntries = [];
         var addDirEntries = function (index, lastTitle) {
             if (search.status === 'cancelled' || search.found >= search.size || index >= articleCount ||
-            lastTitle && !~lastTitle.indexOf(prefix)) {
+            typeof lastTitle === 'string' && lastTitle.indexOf(prefix) !== 0) {
                 // DEV: Diagnostics to be removed before merge
                 if (vDirEntries.length) {
                     console.debug('Scanned ' + (index - firstIndex) + ' titles for "' + prefix +
