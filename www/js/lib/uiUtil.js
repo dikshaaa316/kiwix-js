@@ -757,11 +757,28 @@ function getReplayLinkZimUrl (anchor, pathToZim, pseudoNamespace, pseudoDomainPa
  */
 var activeContentWarningSetup = false;
 function displayActiveContentWarning (mode) {
-    // Adapt the text for other modes (e.g., ServiceWorkerLocal)
+    // Adapt the warning text when shown from another mode (e.g., ServiceWorkerLocal)
+    const restrictedLabel = translateUI.t('alert-activecontentwarning-restrictedmode') || 'Restricted';
+    let modeLabel = activeContent.querySelector('.active-content-mode');
     if (mode) {
-        activeContent.innerHTML = activeContent.innerHTML.replace(translateUI.t('alert-activecontentwarning-restrictedmode') || 'Restricted', mode);
-        // We have to set up event listeners again
-        activeContentWarningSetup = false;
+        if (activeContent.innerHTML.indexOf(restrictedLabel) !== -1) {
+            activeContent.innerHTML = activeContent.innerHTML.replace(restrictedLabel, mode);
+            activeContentWarningSetup = false;
+        } else {
+            if (!modeLabel) {
+                modeLabel = document.createElement('span');
+                modeLabel.className = 'active-content-mode';
+                const part1 = activeContent.querySelector('[data-i18n="alert-activecontentwarning-part1"]');
+                if (part1 && part1.parentNode) {
+                    part1.parentNode.insertBefore(modeLabel, part1);
+                } else {
+                    activeContent.insertBefore(modeLabel, activeContent.firstChild);
+                }
+            }
+            modeLabel.textContent = '[' + mode + '] ';
+        }
+    } else if (modeLabel && modeLabel.parentNode) {
+        modeLabel.parentNode.removeChild(modeLabel);
     }
     activeContent.style.display = '';
     if (!activeContentWarningSetup) {
@@ -1102,7 +1119,7 @@ function tabTransitionToSection (toSection, isAnimationRequired = false) {
     const extraArticleSearch = document.getElementById('formArticleSearch');
     const extraWelcomeText = document.getElementById('welcomeText');
     const extraSearchingArticles = document.getElementById('searchingArticles');
-    const extraKiwixAlert = document.getElementById('kiwix-alert');
+    const extraKiwixAlerts = document.querySelectorAll('.kiwix-alert');
 
     // removing any classes that have been added by previous transition
     removeAnimationClasses()
@@ -1114,23 +1131,23 @@ function tabTransitionToSection (toSection, isAnimationRequired = false) {
             if (from === 'about') slideToRight(home, about);
             if (from === 'library') slideToRight(home, library);
 
-            showElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraKiwixAlert);
+            showElements(extraNavBtns, extraArticleSearch, extraWelcomeText);
         } else if (toSection === 'config') {
             if (from === 'about') slideToRight(config, about);
             if (from === 'library') slideToRight(config, library);
             if (from === 'home') slideToLeft(config, home);
 
-            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, ...extraKiwixAlerts);
         } else if (toSection === 'about') {
             if (from === 'library') slideToRight(about, library);
             if (from === 'home') slideToLeft(about, home);
             if (from === 'config') slideToLeft(about, config);
 
-            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, ...extraKiwixAlerts);
         } else if (toSection === 'library') {
             // it will be always coming from config page
             slideToLeft(library, config);
-            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, ...extraKiwixAlerts);
         }
     } else {
         if (toSection === 'home') {
@@ -1138,15 +1155,15 @@ function tabTransitionToSection (toSection, isAnimationRequired = false) {
             showElements(home, extraNavBtns, extraArticleSearch, extraWelcomeText);
         }
         if (toSection === 'config') {
-            hideElements(about, home, library, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+            hideElements(about, home, library, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, ...extraKiwixAlerts);
             showElements(config);
         }
         if (toSection === 'about') {
-            hideElements(config, home, library);
+            hideElements(config, home, library, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, ...extraKiwixAlerts);
             showElements(about);
         }
         if (toSection === 'library') {
-            hideElements(config, about, home, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+            hideElements(config, about, home, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, ...extraKiwixAlerts);
             showElements(library);
         }
     }
