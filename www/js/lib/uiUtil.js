@@ -707,6 +707,23 @@ function removeUrlParameters (url) {
  * @param {String} base The base ZIM URL of the currently loaded article (e.g. "A/", "A/subdir1/subdir2/", "C/Singapore/")
  * @returns {String} The derived ZIM URL in decoded form (e.g. "A/Einstein", "I/imágen.png", "C/")
  */
+/**
+ * Decodes valid UTF-8 percent-encoded runs without throwing URIError on literal '%' or truncated sequences
+ * @param {String} value Input string to decode
+ * @returns {String} Decoded string with malformed sequences preserved verbatim
+ */
+function safeDecodeURIComponent (value) {
+    if (!value) return value;
+    return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, function (match) {
+        try {
+            return decodeURIComponent(match);
+        } catch (err) {
+            console.debug('Skipping malformed percent-encoded sequence:', match, err);
+            return match;
+        }
+    });
+}
+
 function deriveZimUrlFromRelativeUrl (url, base) {
     // We use a dummy domain because URL API requires a valid URI
     var dummy = 'http://d/';
@@ -721,7 +738,7 @@ function deriveZimUrlFromRelativeUrl (url, base) {
         return { pathname: a.href.replace(dummy, '') };
     };
     var zimUrl = deriveZimUrl(url, dummy + base);
-    return decodeURIComponent(zimUrl.pathname.replace(/^\//, ''));
+    return safeDecodeURIComponent(zimUrl.pathname.replace(/^\//, ''));
 }
 
 /**
@@ -1826,7 +1843,7 @@ function warnAndOpenExternalLinkInNewTab (event, clickedAnchor, archive) {
     // @WORKAROUND: Note that for Zimit2 ZIMs (only), any querystring in an external link will be overencoded.
     // See https://github.com/kiwix/kiwix-js/issues/1258. DEV: Monitor this issue, and remove the workaround if it is fixed upstream.
     if (params.zimType === 'zimit2') {
-        href = decodeURIComponent(href);
+        href = safeDecodeURIComponent(href);
     }
     if (params.hideExternalLinkWarning) {
         window.open(href, target);
