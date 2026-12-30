@@ -202,6 +202,7 @@ self.addEventListener('install', function (event) {
                         return cache.put(request.url.replace(/\?v[^?/]+$/, ''), response);
                     }).catch(function (err) {
                         console.error('There was an error pre-caching files', err);
+                        throw err;
                     });
                 })
             );
