@@ -332,7 +332,7 @@ self.addEventListener('fetch', function (event) {
                         return cacheAndReturnResponseForAsset(event, response);
                     }).catch(function (msgPortData) {
                         console.error('Invalid message received from app.js for ' + strippedUrl, msgPortData);
-                        return msgPortData;
+                        return msgPortData instanceof Response ? msgPortData : new Response('', { status: 500, statusText: 'Internal Server Error' });
                     });
                 } else {
                     // It's not an asset, or it doesn't match a ZIM URL pattern, so we should fetch it with Fetch API
@@ -344,6 +344,7 @@ self.addEventListener('fetch', function (event) {
                         return response;
                     }).catch(function (error) {
                         console.debug('[SW] Network request failed and no cache.', error);
+                        return new Response('', { status: 503, statusText: 'Service Unavailable' });
                     });
                 }
             });
@@ -512,6 +513,8 @@ function zimitResolver (event, rqUrl) {
                             // Return a 404 response
                             return Promise.resolve(new Response('', { status: 404, statusText: 'Not Found' }));
                         }
+                    } else {
+                        return self.sw.handleFetch(event);
                     }
                 } else {
                     // console.debug('[SW] Asking ReplayWorker to handleFetch', rqUrl);
@@ -678,16 +681,22 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                 console.debug('[SW] Redirecting to ' + msgPortEvent.data.redirectUrl);
                 resolve(Response.redirect(prefix + msgPortEvent.data.redirectUrl));
             } else {
-                reject(msgPortEvent.data, titleWithNameSpace);
+                reject(msgPortEvent.data);
             }
         };
         // Wait for requestingFrameType to be resolved (it's async), then send messages to all app clients
         // Note: we iterate over 'clientList' (all top-level app windows), but send them info about the
         // 'requestingFrameType' (which client made the original fetch request - could be iframe or new window)
         getRequestingFrameType.then(function (requestingFrameType) {
-            self.clients.matchAll().then(function (clientList) {
-                clientList.forEach(function (client) {
-                    if (client.frameType !== 'top-level') return;
+            return self.clients.matchAll().then(function (clientList) {
+                var topLevelClients = clientList.filter(function (client) {
+                    return client.frameType === 'top-level';
+                });
+                if (!topLevelClients.length) {
+                    reject(new Error('No top-level client available to serve ' + titleWithNameSpace));
+                    return;
+                }
+                topLevelClients.forEach(function (client) {
                     // Let's instantiate a new messageChannel, to allow app.js to give us the content
                     var messageChannel = new MessageChannel();
                     messageChannel.port1.onmessage = messageListener;
@@ -702,7 +711,7 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                     }, [messageChannel.port2]);
                 });
             });
-        });
+        }).catch(reject);
     });
 }
 
