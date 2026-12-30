@@ -1925,13 +1925,23 @@ function displayFileSelect () {
         // Handles Folder selection when showDirectoryPicker is supported
         folderSelect.addEventListener('click', async function (e) {
             e.preventDefault();
-            // Just populate the dropdown - let user select which archive to load
-            await abstractFilesystemAccess.selectDirectoryFromPickerViaFileSystemApi();
-            // Clear any stale single file selection (prevents wrong autoload on page refresh)
-            archiveFiles.value = null;
-            // Show refresh button now that we have persistent directory access
-            document.getElementById('refreshArchiveButtonContainer').style.display = 'block';
-            document.getElementById('repickFolderInstruction').style.display = 'none';
+            try {
+                // Just populate the dropdown - let user select which archive to load
+                await abstractFilesystemAccess.selectDirectoryFromPickerViaFileSystemApi();
+                // Clear any stale single file selection (prevents wrong autoload on page refresh)
+                archiveFiles.value = null;
+                // Show refresh button now that we have persistent directory access
+                document.getElementById('refreshArchiveButtonContainer').style.display = 'block';
+                document.getElementById('repickFolderInstruction').style.display = 'none';
+            } catch (err) {
+                if (!err || err.name !== 'AbortError') {
+                    console.error('Error selecting folder:', err);
+                    uiUtil.systemAlert(
+                        translateUI.t('dialog-fielhandle-fail-message') || 'We were unable to retrieve a file handle for the selected archive. Please pick the file or folder again.',
+                        translateUI.t('dialog-fielhandle-fail-title') || 'Error retrieving archive'
+                    );
+                }
+            }
         });
     }
     if (params.isWebkitDirApiSupported) {
@@ -1963,8 +1973,19 @@ function displayFileSelect () {
         // Handles File selection when showOpenFilePicker is supported and uses the filesystem api
         archiveFiles.addEventListener('click', async function (e) {
             e.preventDefault();
-            const files = await abstractFilesystemAccess.selectFileFromPickerViaFileSystemApi(e);
-            setLocalArchiveFromFileList(files);
+            try {
+                const files = await abstractFilesystemAccess.selectFileFromPickerViaFileSystemApi(e);
+                document.getElementById('refreshArchiveButtonContainer').style.display = 'none';
+                setLocalArchiveFromFileList(files);
+            } catch (err) {
+                if (!err || err.name !== 'AbortError') {
+                    console.error('Error selecting file:', err);
+                    uiUtil.systemAlert(
+                        translateUI.t('dialog-fielhandle-fail-message') || 'We were unable to retrieve a file handle for the selected archive. Please pick the file or folder again.',
+                        translateUI.t('dialog-fielhandle-fail-title') || 'Error retrieving archive'
+                    );
+                }
+            }
         });
     } else {
         // Fallbacks to simple file input with multi file selection
@@ -2208,10 +2229,15 @@ document.getElementById('selectorsDisplayLink').addEventListener('click', functi
 });
 
 function setLocalArchiveFromFileList (files) {
+    if (!files || !files.length) {
+        selectFired = false;
+        return;
+    }
     // Check for usable file types
     for (var i = files.length; i--;) {
         // DEV: you can support other file types by adding (e.g.) '|dat|idx' after 'zim\w{0,2}'
         if (!/\.(?:zim\w{0,2})$/i.test(files[i].name)) {
+            selectFired = false;
             uiUtil.systemAlert((translateUI.t('dialog-invalid-zim-message') || 'One or more files does not appear to be a ZIM file!'),
                 (translateUI.t('dialog-invalid-zim-title') || 'Invalid file format'));
             return;
