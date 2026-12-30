@@ -2631,7 +2631,7 @@ function filterClickEvent (event) {
     }
     // Remove any Kiwix Popovers that may be hanging around
     popovers.removeKiwixPopoverDivs(event.target.ownerDocument);
-    if (params.contentInjectionMode === 'jquery' || !params.openExternalLinksInNewTabs && !clickedAnchor.newcontainer) return;
+    if (params.contentInjectionMode === 'jquery') return;
     if (clickedAnchor) {
         // This prevents any popover from being displayed when the user clicks on a link
         clickedAnchor.articleisloading = true;
@@ -2650,7 +2650,8 @@ function filterClickEvent (event) {
         // Additionally, by comparing the protocols, we can filter out protocols such as `mailto:`, `tel:`, `skype:`, etc. (these should open in a new window).
         // DEV: The test for a protocol of ':' may no longer be needed. It needs careful testing in all browsers (particularly in Edge Legacy), and if no
         // longer triggered, it can be removed.
-        if (/^http/i.test(href) || clickedAnchor.protocol && clickedAnchor.protocol !== ':' && articleWindow.location.protocol !== clickedAnchor.protocol) {
+        if ((params.openExternalLinksInNewTabs || clickedAnchor.newcontainer) &&
+          (/^http/i.test(href) || clickedAnchor.protocol && clickedAnchor.protocol !== ':' && articleWindow.location.protocol !== clickedAnchor.protocol)) {
             console.debug('filterClickEvent opening external link in new tab');
             clickedAnchor.newcontainer = true;
             uiUtil.warnAndOpenExternalLinkInNewTab(event, clickedAnchor);
@@ -2664,7 +2665,7 @@ function filterClickEvent (event) {
             window.open(clickedAnchor.href, '_blank');
         } else if (/\/[-ABCIJMUVWX]\/.+$/.test(clickedAnchor.href)) { // clickedAnchor.href returns the absolute URL, including any namespace
             // Show the spinner if it's a ZIM link, but not an anchor
-            if (!~href.indexOf('#')) {
+            if (href && !~href.indexOf('#')) {
                 var message = href.match(/(?:^|\/)([^/]{1,13})[^/]*?$/);
                 message = message ? message[1] + '...' : '...';
                 uiUtil.spinnerDisplay(true, (translateUI.t('spinner-loading') || 'Loading') + ' ' + message);
