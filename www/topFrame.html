@@ -35,7 +35,7 @@ iframe {
   const iframe = document.querySelector("iframe");
 
   // update URL when iframe changes
-  window.addEventListener("message", function() {
+  window.addEventListener("message", function(event) {
     if (event.data.wb_type === "load" || event.data.wb_type === "replace-url") {
 
       if (event.data.title) {
@@ -78,9 +78,7 @@ iframe {
 
           const urlNoScheme = url.slice(url.indexOf("//") + 2);
 
-          // need to escape utf-8, then % encode the entire string
-          let encodedUrl = encodeURI(urlNoScheme);
-          encodedUrl = encodeURIComponent(urlNoScheme)
+          const encodedUrl = encodeURIComponent(urlNoScheme);
 
           link.href = parts[0] + "/" + encodedUrl;
           

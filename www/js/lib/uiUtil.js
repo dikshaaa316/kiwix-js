@@ -44,9 +44,12 @@ function hideSlidingUIElements () {
     const footerHeight = parseFloat(footerStyles.height) + parseFloat(footerStyles.marginTop) - 2;
     const headerStyles = getComputedStyle(header);
     const headerHeight = parseFloat(headerStyles.height) + parseFloat(headerStyles.marginBottom) + 8;
-    const iframeHeight = parseFloat(articleElement.style.height.replace('px', ''));
+    const rawHeight = parseFloat(articleElement.style.height);
+    const rectHeight = articleElement.getBoundingClientRect ? articleElement.getBoundingClientRect().height : 0;
+    const safeHeaderHeight = isNaN(headerHeight) ? 0 : headerHeight;
+    const iframeHeight = !isNaN(rawHeight) ? rawHeight : (rectHeight || Math.max(0, window.innerHeight - safeHeaderHeight));
     footer.style.transform = 'translateY(' + footerHeight + 'px)';
-    articleContainer.style.height = getArticleIframeHeight(iframeHeight + headerHeight);
+    articleContainer.style.height = getArticleIframeHeight(iframeHeight + safeHeaderHeight);
     header.style.transform = 'translateY(-' + headerHeight + 'px)';
     articleElement.style.transform = 'translateY(-' + headerHeight + 'px)';
     hideActiveContentWarning();
@@ -252,7 +255,8 @@ function setUpTOC () {
                 // Don't let the browser follow href="#", which would add an entry to the history on every click,
                 // so that the next Back or Forward would only return to that entry instead of changing article
                 event.preventDefault();
-                const sectionEle = innerDoc.getElementById(this.dataset.headingId)
+                const sectionEle = innerDoc.getElementById(this.dataset.headingId);
+                if (!sectionEle) return;
 
                 const sectionsToOpen = getParentSections(sectionEle); // get all parents which are 'section' or 'details'
                 openSection(sectionsToOpen); // open all parents
@@ -277,14 +281,31 @@ document.addEventListener('DOMContentLoaded', function () {
     dropup.setAttribute('tabindex', '0'); // dropup focusable with the keyboard
     const ToCList = document.getElementById('ToCList');
 
-    // to close TOC when clicking inside the iframe
+    // to close TOC when clicking inside the iframe (including nested #replay_iframe in Zimit mode)
+    const bindCloseOnClick = function (targetDoc) {
+        if (!targetDoc) return;
+        targetDoc.addEventListener('click', function () {
+            closeTOC();
+        });
+    };
     const onContainerLoad = function () {
         if (!articleContainer.contentDocument && !articleContainer.contentWindow) return;
         const innerDoc = articleContainer.contentDocument || articleContainer.contentWindow.document;
-        if (innerDoc) {
-            innerDoc.addEventListener('click', function () {
-                closeTOC();
-            });
+        bindCloseOnClick(innerDoc);
+        try {
+            const replayIframe = innerDoc && innerDoc.getElementById('replay_iframe');
+            if (replayIframe) {
+                replayIframe.addEventListener('load', function () {
+                    try {
+                        bindCloseOnClick(replayIframe.contentDocument);
+                    } catch (e) {
+                        console.debug(e);
+                    }
+                });
+                bindCloseOnClick(replayIframe.contentDocument);
+            }
+        } catch (e) {
+            console.debug(e);
         }
     };
     articleContainer.removeEventListener('load', onContainerLoad);
