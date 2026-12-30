@@ -189,6 +189,7 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                 });
             }).catch(function (err) {
                 console.warn('Error setting archive listings: ', err);
+                throw err;
             });
         });
     };
@@ -239,6 +240,7 @@ ZIMArchive.prototype._searchArchiveParts = function (storage, prefixPath) {
                 fileArray.push(file);
                 return nextFile(part + 1);
             }, function (error) {
+                if (part === 0) throw error;
                 console.error('Error reading split archive file ' + prefixPath + suffix + ': ', error);
                 return fileArray;
             });
@@ -524,6 +526,7 @@ ZIMArchive.prototype.findDirEntriesFromFullTextSearch = function (search, dirEnt
             }
             return Promise.all(promisesForDirEntries).then(function (fullTextDirEntries) {
                 for (var l = 0; l < fullTextDirEntries.length; l++) {
+                    if (!fullTextDirEntries[l]) continue;
                     // Add snippet to the new DirEntry
                     fullTextDirEntries[l].snippet = snippets[l];
                     dirEntries.push(fullTextDirEntries[l]);
