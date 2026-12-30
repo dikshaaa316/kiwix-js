@@ -51,13 +51,24 @@ function getBestAvailableStorageAPI() {
     // Prefer localStorage if supported due to some platforms removing cookies once the session ends in some contexts
     if (localStorageTest) type = 'local_storage';
     // If both cookies and localStorage are supported, and document.cookie contains keys to migrate,
-    // migrate settings to use localStorage
-    if (kiwixCookieTest && localStorageTest && regexpCookieKeysToMigrate.test(document.cookie)) _migrateStorageSettings();
-    // Remove any deprecated keys
-    deprecatedKeys.forEach(function (key) {
-        if (localStorageTest) localStorage.removeItem(keyPrefix + key);
-        settingsStore.removeItem(key); // Because this runs before we have returned a store type, this will remove from cookie too
-    });
+    // migrate settings to use localStorage (ensure cookie read/delete runs even if storeType was already local_storage)
+    var previousStoreType = params.storeType;
+    try {
+        if (kiwixCookieTest && localStorageTest && regexpCookieKeysToMigrate.test(document.cookie)) {
+            params.storeType = 'cookie';
+            _migrateStorageSettings();
+        }
+        // Remove any deprecated keys from both localStorage and cookies
+        deprecatedKeys.forEach(function (key) {
+            if (localStorageTest) localStorage.removeItem(keyPrefix + key);
+            if (kiwixCookieTest) {
+                params.storeType = 'cookie';
+                settingsStore.removeItem(key);
+            }
+        });
+    } finally {
+        params.storeType = previousStoreType;
+    }
     // Note that if this function returns 'none', the cookie implementations below will run anyway. This is because storing a cookie
     // does not cause an exception even if cookies are blocked in some contexts, whereas accessing localStorage may cause an exception
     return type;

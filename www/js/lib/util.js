@@ -135,7 +135,7 @@ function isPartOfArchive (archiveName, candidateName) {
  * @returns {Float}
  */
 function readFloatFrom4Bytes (byteArray, firstIndex, littleEndian) {
-    var dataView = new DataView(byteArray.buffer, firstIndex, 4);
+    var dataView = new DataView(byteArray.buffer, (byteArray.byteOffset || 0) + firstIndex, 4);
     var float = dataView.getFloat32(0, littleEndian);
     return float;
 }
@@ -340,7 +340,14 @@ var PromiseQueue = {
             return false;
         }
         var that = this;
-        return deferred.promise().then(function (val) {
+        var promise;
+        try {
+            promise = deferred.promise();
+        } catch (err) {
+            deferred.reject(err);
+            return that._dequeue();
+        }
+        return Promise.resolve(promise).then(function (val) {
             deferred.resolve(val);
             return that._dequeue();
         }).catch(function (err) {

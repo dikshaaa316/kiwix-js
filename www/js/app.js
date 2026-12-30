@@ -51,6 +51,9 @@ if (params.abort) {
     throw new Error('Managed error: exiting local extension code.')
 }
 
+// Complete cookie-to-localStorage migration if init.js kept cookie storage while legacy keys remained
+params['storeType'] = settingsStore.getBestAvailableStorageAPI();
+
 /**
  * The name of the Cache API cache to use for caching Service Worker requests and responses for certain asset types
  * We need access to the cache name in app.js in order to complete utility actions when Service Worker is not initialized,
