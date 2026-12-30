@@ -2178,7 +2178,11 @@ async function handleFileDrop (packet) {
         translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
         return;
     }
-    if (loadZim) setLocalArchiveFromFileList(files);
+    if (loadZim && !setLocalArchiveFromFileList(files)) {
+        selectorIds.forEach(function (id, i) {
+            document.getElementById(id).style.display = previousDisplay[i];
+        });
+    }
 }
 
 const btnLibrary = document.getElementById('btnLibrary');
@@ -2214,7 +2218,7 @@ function setLocalArchiveFromFileList (files) {
         if (!/\.(?:zim\w{0,2})$/i.test(files[i].name)) {
             uiUtil.systemAlert((translateUI.t('dialog-invalid-zim-message') || 'One or more files does not appear to be a ZIM file!'),
                 (translateUI.t('dialog-invalid-zim-title') || 'Invalid file format'));
-            return;
+            return false;
         }
     }
     zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (err, fileName) {
@@ -2225,6 +2229,7 @@ function setLocalArchiveFromFileList (files) {
             '&nbsp;: ' + util.escapeHtml(err && err.message || err),
         translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
     });
+    return true;
 }
 
 /**

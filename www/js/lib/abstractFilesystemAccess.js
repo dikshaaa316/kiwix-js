@@ -322,6 +322,9 @@ async function handleFolderOrFileDropViaFileSystemAPI (packet) {
     const fileInfo = packet.dataTransfer.items[0];
     const fileOrDirHandle = await fileInfo.getAsFileSystemHandle();
     if (fileOrDirHandle.kind === 'file') {
+        if (!/\.(?:zim\w{0,2})$/i.test(fileOrDirHandle.name)) {
+            return true;
+        }
         settingsStore.setItem([fileOrDirHandle.name], [fileOrDirHandle.name].join('|'), Infinity);
         cache.idxDB('zimFiles', fileOrDirHandle, function () {
             // save file in DB
@@ -333,7 +336,9 @@ async function handleFolderOrFileDropViaFileSystemAPI (packet) {
     if (fileOrDirHandle.kind === 'directory') {
         const fileNames = [];
         for await (const entry of fileOrDirHandle.values()) {
-            fileNames.push(entry.name);
+            if (entry.kind === 'file' && /\.zim\w?\w?$/i.test(entry.name)) {
+                fileNames.push(entry.name);
+            }
         }
         settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
         cache.idxDB('zimFiles', fileOrDirHandle, function () {
@@ -357,8 +362,10 @@ async function handleFolderOrFileDropViaWebkit (event) {
         const file = await new Promise(function (resolve, reject) {
             entry.file(resolve, reject);
         });
-        settingsStore.setItem('zimFilenames', [entry.name].join('|'), Infinity);
-        updateZimDropdownOptions([entry.name], entry.name);
+        if (/\.(?:zim\w{0,2})$/i.test(entry.name)) {
+            settingsStore.setItem('zimFilenames', [entry.name].join('|'), Infinity);
+            updateZimDropdownOptions([entry.name], entry.name);
+        }
         return { loadZim: true, files: [file] };
     } else if (entry.isDirectory) {
         var reader = entry.createReader();
