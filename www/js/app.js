@@ -606,7 +606,7 @@ document.getElementById('disableDragAndDropCheck').addEventListener('change', fu
 // Handle switching from jQuery to serviceWorker modes.
 document.getElementById('serviceworkerModeRadio').addEventListener('click', async function () {
     document.getElementById('enableSourceVerificationCheckBox').style.display = '';
-    if (selectedArchive && selectedArchive.isReady() && !(settingsStore.getItem('trustedZimFiles').includes(selectedArchive.file.name)) && params.sourceVerification) {
+    if (selectedArchive && selectedArchive.isReady() && !isTrustedZimFile(selectedArchive.file.name) && params.sourceVerification) {
         await verifyLoadedArchive(selectedArchive);
     }
 });
@@ -618,7 +618,7 @@ document.getElementById('jqueryModeRadio').addEventListener('click', function ()
 // Handle switching to serviceWorkerLocal mode for chrome-extension
 document.getElementById('serviceworkerLocalModeRadio').addEventListener('click', async function () {
     document.getElementById('enableSourceVerificationCheckBox').style.display = '';
-    if (selectedArchive && selectedArchive.isReady() && !(settingsStore.getItem('trustedZimFiles').includes(selectedArchive.file.name)) && params.sourceVerification) {
+    if (selectedArchive && selectedArchive.isReady() && !isTrustedZimFile(selectedArchive.file.name) && params.sourceVerification) {
         await verifyLoadedArchive(selectedArchive);
     }
 });
@@ -846,6 +846,33 @@ function focusPrefixOnHomeKey (event) {
     }
 }
 
+function getTrustedZimFiles () {
+    var raw = settingsStore.getItem('trustedZimFiles') || '';
+    if (!raw) return [];
+    if (raw.charAt(0) === '[') {
+        try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+        } catch (err) {
+            console.debug('Parsing legacy trustedZimFiles format', err);
+        }
+    }
+    return raw.split('|').filter(Boolean);
+}
+
+function isTrustedZimFile (filename) {
+    return Boolean(filename) && getTrustedZimFiles().indexOf(filename) !== -1;
+}
+
+function addTrustedZimFile (filename) {
+    if (!filename) return;
+    var trusted = getTrustedZimFiles();
+    if (trusted.indexOf(filename) === -1) {
+        trusted.push(filename);
+        settingsStore.setItem('trustedZimFiles', JSON.stringify(trusted), Infinity);
+    }
+}
+
 /**
  * Verifies the given archive and switches contentInjectionMode accourdingly
  * @param {ZIMArchive} archive The archive that needs verification
@@ -912,9 +939,7 @@ async function verifyLoadedArchive (archive) {
 
     if (response) {
         params.contentInjectionMode = 'serviceworker';
-        var trustedZimFiles = settingsStore.getItem('trustedZimFiles');
-        var updatedTrustedZimFiles = trustedZimFiles + archive.file.name + '|';
-        settingsStore.setItem('trustedZimFiles', updatedTrustedZimFiles, Infinity);
+        addTrustedZimFile(archive.file.name);
         // Change radio buttons accordingly
         if (params.serviceWorkerLocal) {
             document.getElementById('serviceworkerLocalModeRadio').checked = true;
@@ -2270,7 +2295,7 @@ async function archiveReadyCallback (archive) {
     // off set sourceVerification in the Settings Store, which init.js reads at boot and no link can write.
     if (params.sourceVerification && (params.contentInjectionMode === 'serviceworker' || params.contentInjectionMode === 'serviceworkerlocal')) {
         // Check if source of the zim file can be trusted.
-        if (!(settingsStore.getItem('trustedZimFiles').includes(archive.file.name))) {
+        if (!isTrustedZimFile(archive.file.name)) {
             await verifyLoadedArchive(archive);
         }
     }
