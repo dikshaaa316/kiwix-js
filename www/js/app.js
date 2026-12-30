@@ -494,8 +494,15 @@ document.getElementById('btnHome').addEventListener('click', function (event) {
     // document.getElementById('articleContent').style.display = 'none';
     // Empty and purge the article contents
     var articleContent = document.getElementById('articleContent');
-    var articleContentDoc = articleContent ? articleContent.contentDocument : null;
-    while (articleContentDoc.firstChild) articleContentDoc.removeChild(articleContentDoc.firstChild);
+    var articleContentDoc = null;
+    try {
+        articleContentDoc = articleContent ? articleContent.contentDocument : null;
+    } catch (err) {
+        console.debug('Could not access articleContent document', err);
+    }
+    if (articleContentDoc) {
+        while (articleContentDoc.firstChild) articleContentDoc.removeChild(articleContentDoc.firstChild);
+    }
     if (selectedArchive && selectedArchive.isReady()) {
         document.getElementById('welcomeText').style.display = 'none';
         goToMainArticle();
@@ -1245,9 +1252,9 @@ function handleMessageChannelByLibzim (event) {
     flagLandingPageRequest(title, event.data);
     const messagePort = event.ports[0];
     selectedArchive.callLibzimWorker({ action: 'getEntryByPath', path: title, follow: true }).then(function (ret) {
-        if (ret === null) {
+        if (ret === null || (ret && ret.mimetype === 'unknown' && (!ret.content || !ret.content.length))) {
             console.error('Title ' + title + ' not found in archive.');
-            messagePort.postMessage({ action: 'giveContent', title: title, content: '' });
+            messagePort.postMessage({ action: 'giveContent', title: title, content: null });
             return;
         }
         // Update appstate for HTML content to ensure popovers work correctly
@@ -3058,6 +3065,11 @@ function handleMessageChannelMessage (event) {
             messagePort.postMessage({ action: 'giveContent', title: title, content: null, zimType: selectedArchive.zimType });
         } else if (dirEntry.isRedirect()) {
             selectedArchive.resolveRedirect(dirEntry, function (resolvedDirEntry) {
+                if (!resolvedDirEntry) {
+                    console.warn('Could not resolve redirect for ' + title);
+                    messagePort.postMessage({ action: 'giveContent', title: title, content: null, zimType: selectedArchive.zimType });
+                    return;
+                }
                 var redirectURL = resolvedDirEntry.namespace + '/' + resolvedDirEntry.url;
                 // The URL must be encoded, or else a title containing '?' or '#' will be cut short (Zimit classic URLs are already encoded)
                 if (selectedArchive.zimType !== 'zimit') redirectURL = redirectURL.replace(/[^/]+/g, encodeURIComponent);
@@ -3070,6 +3082,11 @@ function handleMessageChannelMessage (event) {
         } else {
             // Let's read the content in the ZIM file
             selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, content) {
+                if (!fileDirEntry || !content) {
+                    console.warn('Could not read binary content for ' + title);
+                    messagePort.postMessage({ action: 'giveContent', title: title, content: new Uint8Array(), zimType: selectedArchive.zimType });
+                    return;
+                }
                 var mimetype = fileDirEntry.getMimetype();
                 // Show the spinner
                 var shortTitle = dirEntry.getTitleOrUrl().replace(/^.*?([^/]{3,18})[^/]*\/?$/, '$1 ...');
@@ -3760,6 +3777,7 @@ function pushBrowserHistoryState (title, titleSearch) {
 function getZimUrlFromLocation (location) {
     var parts = /\/([^/]+)\/([-ABCIJMUVWX]\/.+)$/.exec(location.pathname);
     if (!parts || !selectedArchive || decodeURIComponent(parts[1]) !== selectedArchive.file.name) return null;
+    if (selectedArchive.zimType === 'zimit2') return decodeURIComponent(parts[2] + (location.search || ''));
     if (selectedArchive.zimType !== 'zimit') return decodeURIComponent(parts[2]);
     // Classic Zimit archives store their URLs encoded and with any querystring, as links to them are looked up in handleClickOnReplayLink().
     // The document in #replay_iframe, and a link opened in a new tab from the browser's context menu, have the ReplayWorker's form
