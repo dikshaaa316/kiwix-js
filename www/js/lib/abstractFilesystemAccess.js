@@ -208,12 +208,15 @@ async function selectFileFromPickerViaFileSystemApi () {
     const fileHandles = await window.showOpenFilePicker({ multiple: false });
     const [selectedFile] = fileHandles;
     const file = await selectedFile.getFile();
-    const filenameList = [selectedFile.name];
-    settingsStore.setItem('zimFilenames', filenameList.join('|'));
-    cache.idxDB('zimFiles', selectedFile, function () {
-        // file saved in DB
-        updateZimDropdownOptions(filenameList, selectedFile.name);
-    });
+    if (/\.(?:zim\w{0,2})$/i.test(selectedFile.name)) {
+        const filenameList = [selectedFile.name];
+        settingsStore.setItem('zimFilenames', filenameList.join('|'), Infinity);
+        settingsStore.setItem('previousZimFileName', selectedFile.name, Infinity);
+        cache.idxDB('zimFiles', selectedFile, function () {
+            // file saved in DB
+            updateZimDropdownOptions(filenameList, selectedFile.name);
+        });
+    }
     return [file];
 }
 
@@ -229,7 +232,9 @@ async function getSelectedZimFromCache (selectedFilename) {
     }
     if (await fileOrDirHandle.queryPermission() !== 'granted') {
         try {
-            await fileOrDirHandle.requestPermission();
+            if (await fileOrDirHandle.requestPermission() !== 'granted') {
+                throw new Error('Permission denied');
+            }
         } catch (error) {
             throw new Error('Permission denied', { cause: error });
         }
