@@ -3561,42 +3561,59 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, content) {
                     var mimetype = dirEntry.getMimetype();
                     uiUtil.feedNodeWithDataURI(image, 'src', content, mimetype, function () {
-                        images.busy = false;
                         if (srcsetArr.length) {
                             // We need to process each image in the srcset
                             // Empty or make a new srcset
                             image.srcset = '';
                             var srcsetCount = srcsetArr.length;
-                            srcsetArr.forEach(function (imgAndResolutionUrl) {
+                            var settleSrcset = function () {
                                 srcsetCount--;
-                                images.busy = true;
-                                // Get the url and the resolution from the srcset entry
-                                var urlMatch = imgAndResolutionUrl.match(/^\s*([^\s]+)\s+([0-9.]+\w+)\s*$/);
-                                var url = urlMatch ? urlMatch[1] : '';
-                                var resolution = urlMatch ? urlMatch[2] : '';
+                                if (srcsetCount <= 0) {
+                                    images.busy = false;
+                                    extractImage();
+                                }
+                            };
+                            srcsetArr.forEach(function (imgAndResolutionUrl) {
+                                // Get the url and optional resolution descriptor from the srcset entry
+                                var urlMatch = imgAndResolutionUrl.match(/^\s*([^\s]+)(?:\s+([0-9.]+\w+))?\s*$/);
+                                var rawUrl = urlMatch ? urlMatch[1] : '';
+                                var url = rawUrl;
+                                if (rawUrl) {
+                                    try {
+                                        url = decodeURIComponent(rawUrl);
+                                    } catch (e) {
+                                        console.warn('Malformed URI component in srcset: ' + rawUrl, e);
+                                    }
+                                }
+                                var resolution = urlMatch && urlMatch[2] ? urlMatch[2] : '';
+                                if (!url) {
+                                    settleSrcset();
+                                    return;
+                                }
                                 selectedArchive.getDirEntryByPath(url).then(function (srcEntry) {
+                                    if (!srcEntry) {
+                                        console.error('Could not find DirEntry for image:' + url);
+                                        settleSrcset();
+                                        return;
+                                    }
                                     selectedArchive.readBinaryFile(srcEntry, function (fileDirEntry, content) {
-                                        var mimetype = srcEntry.getMimetype();
+                                        var mimetype = (fileDirEntry || srcEntry).getMimetype();
                                         uiUtil.getDataUriFromUint8Array(content, mimetype).then(function (dataUri) {
                                             // Add the dataUri to the srcset
-                                            image.srcset += (image.srcset ? ', ' : '') + dataUri + ' ' + resolution;
-                                            images.busy = false;
-                                            if (srcsetCount === 0) {
-                                                extractImage();
-                                            }
+                                            image.srcset += (image.srcset ? ', ' : '') + dataUri + (resolution ? ' ' + resolution : '');
+                                            settleSrcset();
                                         }).catch(function (e) {
                                             console.error('Could not get dataUri for image:' + url, e);
-                                            images.busy = false;
-                                            if (srcsetCount === 0) extractImage();
+                                            settleSrcset();
                                         });
                                     });
                                 }).catch(function (e) {
                                     console.error('Could not find DirEntry for image:' + url, e);
-                                    images.busy = false;
-                                    if (srcsetCount === 0) extractImage();
+                                    settleSrcset();
                                 });
                             });
                         } else {
+                            images.busy = false;
                             extractImage();
                         }
                     });
@@ -3698,8 +3715,14 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 // If the "controls" property is missing, we need to add it to ensure jQuery-only users can operate the video. See kiwix-js #760.
                 if (/audio|video/i.test(mediaElement.tagName) && !mediaElement.hasAttribute('controls')) mediaElement.setAttribute('controls', '');
                 selectedArchive.getDirEntryByPath(source).then(function (dirEntry) {
+                    return resolveDirEntryRedirect(dirEntry);
+                }).then(function (dirEntry) {
+                    if (!dirEntry) {
+                        console.error('Could not find DirEntry for media: ' + source);
+                        return;
+                    }
                     return selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, mediaArray) {
-                        var mimeType = mediaSource.type ? mediaSource.type : dirEntry.getMimetype();
+                        var mimeType = mediaSource.type ? mediaSource.type : (fileDirEntry || dirEntry).getMimetype();
                         var blob = new Blob([mediaArray], { type: mimeType });
                         mediaSource.src = URL.createObjectURL(blob);
                         // In Firefox and Chromium it is necessary to re-register the inserted media source
@@ -3707,6 +3730,8 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                         if (/track/i.test(mediaSource.tagName)) return;
                         mediaElement.load();
                     });
+                }).catch(function (err) {
+                    console.error('Error loading media blob for: ' + source, err);
                 });
             });
     }
@@ -3873,6 +3898,23 @@ function goToHistoryEntry (path) {
 uiUtil.setUpTOC();
 
 /**
+ * Follows any ZIM redirect chain for a DirEntry and resolves to its target entry
+ * @param {DirEntry|null} dirEntry Initial directory entry
+ * @param {number} [hops=0] Current redirect depth
+ * @returns {Promise<DirEntry|null>} Promise resolving to the final non-redirect entry or null
+ */
+function resolveDirEntryRedirect (dirEntry, hops) {
+    if (!dirEntry || !dirEntry.isRedirect()) return Promise.resolve(dirEntry);
+    hops = hops || 0;
+    if (hops >= 10) return Promise.reject(new Error('Too many redirects for ' + dirEntry.url));
+    return new Promise(function (resolve) {
+        selectedArchive.resolveRedirect(dirEntry, resolve);
+    }).then(function (targetEntry) {
+        return resolveDirEntryRedirect(targetEntry, hops + 1);
+    });
+}
+
+/**
  * Extracts the content of the given article pathname, or a downloadable file, from the ZIM
  *
  * @param {String} path The pathname (namespace + filename) to the article or file to be extracted
@@ -3894,8 +3936,12 @@ function goToArticle (path, download, contentType, isLandingPage) {
             // We are downloading a file rather than displaying an article, so any chain of HTML redirects ends here
             htmlRedirectHops = 0;
             download = true;
-            selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, content) {
-                uiUtil.displayFileDownloadAlert(path, download, mimetype, content);
+            return resolveDirEntryRedirect(dirEntry).then(function (resolvedEntry) {
+                var targetEntry = resolvedEntry || dirEntry;
+                var targetMimetype = targetEntry.getMimetype() || mimetype;
+                selectedArchive.readBinaryFile(targetEntry, function (fileDirEntry, content) {
+                    uiUtil.displayFileDownloadAlert(path, download, targetMimetype, content);
+                });
             });
         } else {
             // Only a history restoration of the landing page (see onpopstate) is a landing page request here
