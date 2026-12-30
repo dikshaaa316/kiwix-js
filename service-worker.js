@@ -538,8 +538,13 @@ function zimitResolver (event, rqUrl) {
 }
 
 function contsructResponse (content, contentType) {
+    var byteLength = content && content.byteLength !== undefined
+        ? content.byteLength
+        : (typeof content === 'string' && typeof TextEncoder !== 'undefined'
+            ? new TextEncoder().encode(content).byteLength
+            : content.length);
     var headers = new Headers();
-    headers.set('Content-Length', content.length);
+    headers.set('Content-Length', byteLength);
     headers.set('Content-Type', contentType);
     var responseInit = {
         status: 200,
