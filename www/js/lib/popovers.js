@@ -25,6 +25,7 @@
 /* global params */
 
 import uiUtil from './uiUtil.js';
+import util from './util.js';
 
 // Regex to extract the ZIM-internal path after the ZIM file extension (including split ZIMs like .zimaa, .zimab, etc.)
 const regexpZimPath = /\.zim\w?\w?\/(.*)$/i;
@@ -109,7 +110,7 @@ function getArticleLede (href, baseUrl, articleDocument, archive) {
         if (dirEntry.redirect) {
             return new Promise((resolve, reject) => {
                 archive.resolveRedirect(dirEntry, function (reDirEntry) {
-                    if (!reDirEntry) reject(new Error('Could not resolve redirect'));
+                    if (!reDirEntry) return reject(new Error('Could not resolve redirect'));
                     resolve(promiseForArticle(reDirEntry));
                 });
             });
@@ -261,8 +262,8 @@ function fillBalloonString (paras, baseURL, pathPrefix) {
             });
         }
         // Get the transformed HTML. Note that in Restricted mode, we risk breaking the UI if user clicks on an
-        // embedded link, so only use plainText in that case
-        const content = params.contentInjectionMode === 'jquery' ? plainText
+        // embedded link, so only use plainText in that case (escaped so literal '<...>' text is not parsed as HTML)
+        const content = params.contentInjectionMode === 'jquery' ? util.escapeHtml(plainText)
             : paras[i].innerHTML;
         concatenatedText += '<p>' + content + '</p>';
         // If we have enough characters to fill the box, break
@@ -280,7 +281,7 @@ function getImageHTMLFromNode (node, baseURL, pathPrefix) {
         // (this filters out small icons)
         const imageArray = Array.from(images);
         for (let j = 0; j < imageArray.length; j++) {
-            if (imageArray[j] && imageArray[j].width > 50) {
+            if (imageArray[j] && imageArray[j].width > 50 && imageArray[j].getAttribute('src')) {
                 firstImage = imageArray[j];
                 break;
             }
@@ -289,6 +290,10 @@ function getImageHTMLFromNode (node, baseURL, pathPrefix) {
     if (firstImage) {
         // Calculate root relative URL of image
         const imageSrc = firstImage.getAttribute('src');
+        if (!imageSrc) return;
+        if (/^(?:data|blob|https?):/i.test(imageSrc)) {
+            return firstImage.outerHTML;
+        }
         const imageZimURL = encodeZimPath(uiUtil.deriveZimUrlFromRelativeUrl(imageSrc, baseURL));
         firstImage.src = pathPrefix + imageZimURL;
         return firstImage.outerHTML;
@@ -435,7 +440,7 @@ function populateKiwixPopoverDiv (ev, link, state, dark, archive) {
             // Now it is populated, we can attach the arrow to the div
             div.appendChild(span);
             // Programme the icons
-            addEventListenersToPopoverIcons(link, div, currentDocument);
+            addEventListenersToPopoverIcons(link, div);
             setTimeout(function () {
                 div.popoverisloading = false;
             }, 900);
@@ -585,22 +590,25 @@ function isSafari () {
  * Adds event listeners to the popover's control icons
  * @param {Element} anchor The anchor which launched the popover
  * @param {Element} popover The containing element of the popover (div)
- * @param {Document} doc The doucment on which to operate
  */
-function addEventListenersToPopoverIcons (anchor, popover, doc) {
+function addEventListenersToPopoverIcons (anchor, popover) {
     const breakout = function () {
         // Adding the newcontainer property to the anchor will be cauught by the filterClickEvent function and will open in new tab
         anchor.newcontainer = true;
         anchor.click();
         closePopover(popover);
     }
-    const closeIcon = doc.getElementById('popcloseicon');
-    const breakoutIcon = doc.getElementById('popbreakouticon');
+    const closeIcon = popover.querySelector('#popcloseicon');
+    const breakoutIcon = popover.querySelector('#popbreakouticon');
     // Register mousedown event (should work in all contexts)
-    closeIcon.addEventListener('mousedown', function () {
-        closePopover(popover);
-    }, true);
-    breakoutIcon.addEventListener('mousedown', breakout, true);
+    if (closeIcon) {
+        closeIcon.addEventListener('mousedown', function () {
+            closePopover(popover);
+        }, true);
+    }
+    if (breakoutIcon) {
+        breakoutIcon.addEventListener('mousedown', breakout, true);
+    }
 }
 
 /**
