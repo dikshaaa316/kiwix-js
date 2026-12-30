@@ -485,7 +485,7 @@ function getItemFromCacheOrZIM (selectedArchive, key, dirEntry) {
                         !/\.(png|gif|jpe?g|svg|css|js|mpe?g|webp|webm|woff2?|eot|mp[43])(\?|$)/i.test(resolvedDirEntry.url)) {
                         uiUtil.spinnerDisplay(true, 'Loading ' + shortTitle + '...');
                     } else if (/(css|javascript|video|vtt)/i.test(mimetype)) {
-                        uiUtil.spinnerDisplayr(true, 'Getting ' + shortTitle + '...');
+                        uiUtil.spinnerDisplay(true, 'Getting ' + shortTitle + '...');
                     }
                     // Set the read function to use according to filetype
                     var readFile = /\b(?:x?html|css|javascript)\b/i.test(mimetype)
@@ -614,7 +614,7 @@ function clear (items, callback) {
         if (/^cacheAPI/.test(capability)) {
             result = result ? result + ' and cacheAPI' : 'cacheAPI';
             count(function (number) {
-                itemsCount += number[1];
+                itemsCount += (number && typeof number.count === 'number' ? number.count : (typeof number === 'number' ? number : 0));
                 cacheAPI('clear', function () {
                     result = result ? result + ' (' + itemsCount + ' items deleted)' : 'no assets to delete';
                     console.log('cache.clear: ' + result);
@@ -656,17 +656,28 @@ function replaceAssetRefsWithUri (html, tags, attribute, zimFile, selectedArchiv
     }
     if (!titles.length) {
         callback(html);
+        return;
     }
     // Iterate through the erray of titles, populating the HTML string with substituted tags containing
     // a reference to the content from the Cache or from the ZIM
     assetsCache.busy = titles.length;
     titles.forEach(function (title) {
-        getItemFromCacheOrZIM(selectedArchive, zimFile + '/' + title[1], function (assetContent) {
+        getItemFromCacheOrZIM(selectedArchive, zimFile + '/' + title[1]).then(function (assetContent) {
             assetsCache.busy--;
             if (assetContent || assetContent === '') {
-                var newAssetTag = uiUtil.createNewAssetElement(title[0], attribute, assetContent);
+                var newAssetTag = typeof uiUtil.createNewAssetElement === 'function'
+                    ? uiUtil.createNewAssetElement(title[0], attribute, assetContent)
+                    : (/^<script\b/i.test(title[0])
+                        ? '<script>' + assetContent + '</script>'
+                        : (/^<link\b[^>]*\brel\s*=\s*["']?stylesheet\b/i.test(title[0])
+                            ? '<style>' + assetContent + '</style>'
+                            : title[0]));
                 html = html.replace(title[0], newAssetTag);
             }
+            if (!assetsCache.busy) callback(html);
+        }).catch(function (err) {
+            console.error(err);
+            assetsCache.busy--;
             if (!assetsCache.busy) callback(html);
         });
     });
