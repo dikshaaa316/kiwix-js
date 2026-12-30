@@ -161,21 +161,30 @@ function Decompressor (reader) {
  * until we reach <offset> in the decompressed byte stream
  * @param {Integer} offset Cluster offset (in decompressed stream) from which to start reading
  * @param {Integer} length Number of decompressed bytes to read
- * @returns {Promise<Int8Array|undefined>} A Promise for the decoded bytes, or undefined after a logged decompression error
+ * @returns {Promise<Int8Array>} A Promise for the decoded bytes
  */
 Decompressor.prototype.readSlice = function (offset, length) {
+    if (typeof length !== 'number' || isNaN(length) || length < 0) {
+        return Promise.reject(new RangeError('Invalid ZSTD slice length: ' + length));
+    }
     busy = true;
-    this._inStreamPos = 0;
-    this._inStreamChunkedPos = 0;
-    this._outStreamPos = 0;
-    this._outDataBuf = new Int8Array(new ArrayBuffer(length));
-    this._outDataBufPos = 0;
-    var ret = zd._ZSTD_initDStream(zd._decHandle);
-    if (zd._ZSTD_isError(ret)) {
-        return Promise.reject(new Error('Failed to initialize ZSTD decompression'));
+    try {
+        this._inStreamPos = 0;
+        this._inStreamChunkedPos = 0;
+        this._outStreamPos = 0;
+        this._outDataBuf = new Int8Array(new ArrayBuffer(length));
+        this._outDataBufPos = 0;
+        var ret = zd._ZSTD_initDStream(zd._decHandle);
+        if (zd._ZSTD_isError(ret)) {
+            busy = false;
+            return Promise.reject(new Error('Failed to initialize ZSTD decompression'));
+        }
+    } catch (err) {
+        busy = false;
+        return Promise.reject(err);
     }
 
-    return this._readLoop(offset, length).then(function (data) {
+    return this._readLoop(offset).then(function (data) {
         // DEV: We are re-using all the allocated w/asm memory, so we do not need to free any of structures assigned with _malloc
         // However, should you need to free assigned structures use, e.g., zd._free(zd._inBuffer.src);
         // Additionally, freeing zd._decHandle is not needed, and actually increases memory consumption (crashing zstddeclib)
@@ -184,6 +193,10 @@ Decompressor.prototype.readSlice = function (offset, length) {
         // zd._ZSTD_freeDStream(zd._decHandle);
         busy = false;
         return data;
+    }, function (err) {
+        busy = false;
+        console.error(err);
+        return Promise.reject(err);
     });
 };
 
@@ -192,7 +205,7 @@ Decompressor.prototype.readSlice = function (offset, length) {
  * the decompressor is no longer busy
  * @param {Integer} offset The cluster offset (in decompressed stream) at which the requested blob resides
  * @param {Integer} length The number of decompressed bytes to read
- * @returns {Promise<Int8Array|undefined>} A Promise for the decoded bytes, or undefined after a logged decompression error
+ * @returns {Promise<Int8Array>} A Promise for the decoded bytes
  */
 Decompressor.prototype.readSliceSingleThread = function (offset, length) {
     // Tests whether the decompressor is ready (initiated) and not busy
@@ -215,7 +228,7 @@ Decompressor.prototype.readSliceSingleThread = function (offset, length) {
  * The main loop for sending compressed data to the decompressor and retrieving decompressed bytes
  * Consecutive calls to readLoop may only advance in the stream and may not overlap
  * @param {Integer} offset The offset in the *decompressed* byte stream at which the requested blob resides
- * @returns {Promise<Int8Array|undefined>} A Promise for the blob's decompressed bytes, or undefined after a logged decompression error
+ * @returns {Promise<Int8Array>} A Promise for the blob's decompressed bytes
  */
 Decompressor.prototype._readLoop = function (offset) {
     var that = this;
@@ -224,7 +237,7 @@ Decompressor.prototype._readLoop = function (offset) {
         var ret = zd._ZSTD_decompressStream(zd._decHandle, zd._outBuffer.ptr, zd._inBuffer.ptr);
         if (zd._ZSTD_isError(ret)) {
             var errorMessage = 'Failed to decompress data stream!\n' + zd.getErrorString(ret);
-            return Promise.reject(errorMessage);
+            return Promise.reject(new Error(errorMessage));
         }
         // Get updated outbuffer values
         var obxPtr32Bit = zd._outBuffer.ptr >> 2;
@@ -255,9 +268,11 @@ Decompressor.prototype._readLoop = function (offset) {
         // Se we can now reset the asm outBuffer.pos field to 0
         // Testing outPos is not strictly necessary, but there may be an overhead in writing to HEAP32
         if (!outPos) zd.HEAP32[obxPtr32Bit + 2] = 0;
+        // Guard against EOF or stalled decompression making no input or output progress
+        if (zd._inBuffer.pos === 0 && outPos === 0) {
+            return Promise.reject(new Error('Unexpected end of ZSTD compressed stream at stream offset ' + that._inStreamPos));
+        }
         return that._readLoop(offset);
-    }).catch(function (err) {
-        console.error(err);
     });
 };
 
@@ -268,6 +283,7 @@ Decompressor.prototype._readLoop = function (offset) {
 Decompressor.prototype._fillInBuffer = function () {
     var that = this;
     return this._reader(this._inStreamPos, zd._chunkSize).then(function (data) {
+        if (data.length > zd._chunkSize) { data = data.slice(0, zd._chunkSize); }
         // Populate inBuffer and assign asm/wasm memory if not already assigned
         zd._inBuffer.size = data.length;
         // Reset inBuffer
