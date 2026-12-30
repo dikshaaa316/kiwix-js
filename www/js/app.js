@@ -3883,7 +3883,7 @@ uiUtil.setUpTOC();
 function goToArticle (path, download, contentType, isLandingPage) {
     uiUtil.spinnerDisplay(true);
     selectedArchive.getDirEntryByPath(path).then(function (dirEntry) {
-        var mimetype = contentType || dirEntry ? dirEntry.getMimetype() : '';
+        var mimetype = contentType || (dirEntry ? dirEntry.getMimetype() : '');
         if (dirEntry === null || dirEntry === undefined) {
             // We did not reach an article, so any chain of HTML redirects ends here [kiwix-js #1405]
             htmlRedirectHops = 0;
