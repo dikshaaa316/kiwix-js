@@ -53,44 +53,56 @@ utf8.toByteArray = function (str) {
  * @returns {String}
  */
 utf8.parse = function (data, zeroTerminated) {
-    var u0, u1, u2, u3, u4, u5;
+    var end = data.length;
+    if (zeroTerminated) {
+        for (var z = 0; z < end; z++) {
+            if (data[z] === 0) {
+                end = z;
+                break;
+            }
+        }
+    }
 
     var str = '';
-    for (var idx = 0; idx < data.length;) {
-        u0 = data[idx++];
-        if (u0 === 0 && zeroTerminated) {
-            break;
-        }
+    for (var idx = 0; idx < end;) {
+        var u0 = data[idx++];
         if (!(u0 & 0x80)) {
             str += String.fromCharCode(u0);
             continue;
         }
-        u1 = data[idx++] & 63;
-        if ((u0 & 0xe0) == 0xc0) {
-            str += String.fromCharCode(((u0 & 31) << 6) | u1);
+        // Reject lone continuation bytes or invalid lead bytes >= 0xFE
+        if ((u0 & 0xC0) === 0x80 || u0 >= 0xFE) {
+            str += '\uFFFD';
             continue;
         }
-        u2 = data[idx++] & 63;
-        if ((u0 & 0xf0) == 0xe0) {
-            u0 = ((u0 & 15) << 12) | (u1 << 6) | u2;
-        } else {
-            u3 = data[idx++] & 63;
-            if ((u0 & 0xF8) == 0xF0) {
-                u0 = ((u0 & 7) << 18) | (u1 << 12) | (u2 << 6) | u3;
-            } else {
-                u4 = data[idx++] & 63;
-                if ((u0 & 0xFC) == 0xF8) {
-                    u0 = ((u0 & 3) << 24) | (u1 << 18) | (u2 << 12) | (u3 << 6) | u4;
-                } else {
-                    u5 = data[idx++] & 63;
-                    u0 = ((u0 & 1) << 30) | (u1 << 24) | (u2 << 18) | (u3 << 12) | (u4 << 6) | u5;
-                }
-            }
+        var seqLen = (u0 & 0xe0) === 0xc0 ? 2
+            : (u0 & 0xf0) === 0xe0 ? 3
+                : (u0 & 0xf8) === 0xf0 ? 4
+                    : (u0 & 0xfc) === 0xf8 ? 5 : 6;
+        // Never read past end (or consume a zero terminator in zeroTerminated mode)
+        if (idx + seqLen - 1 > end) {
+            str += '\uFFFD';
+            break;
         }
-        if (u0 < 0x10000) {
-            str += String.fromCharCode(u0);
+        var valid = true;
+        var cp = u0 & (seqLen === 2 ? 31 : seqLen === 3 ? 15 : seqLen === 4 ? 7 : seqLen === 5 ? 3 : 1);
+        for (var k = 1; k < seqLen; k++) {
+            var cont = data[idx];
+            if ((cont & 0xC0) !== 0x80) {
+                valid = false;
+                break;
+            }
+            idx++;
+            cp = (cp << 6) | (cont & 63);
+        }
+        if (!valid) {
+            str += '\uFFFD';
+            continue;
+        }
+        if (cp < 0x10000) {
+            str += String.fromCharCode(cp);
         } else {
-            var ch = u0 - 0x10000;
+            var ch = cp - 0x10000;
             str += String.fromCharCode(0xD800 | (ch >> 10), 0xDC00 | (ch & 0x3FF));
         }
     }
