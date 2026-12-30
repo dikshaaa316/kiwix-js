@@ -2921,6 +2921,14 @@ function handleClickOnReplayLink (ev, anchor) {
         return selectedArchive.getDirEntryByPath(zimUrl, null, null, true).then(function (dirEntry) {
             var processDirEntry = function (dirEntry) {
                 var pathToArticleDocumentRoot = document.location.href.replace(/www\/index\.html.*$/, selectedArchive.file.name + '/');
+                var openReplayContainer = function (targetUrl, windowName) {
+                    var isPopupWindow = params.windowOpener === 'window';
+                    return window.open(
+                        targetUrl,
+                        isPopupWindow ? windowName : '_blank',
+                        isPopupWindow ? 'toolbar=0,location=0,menubar=0,width=800,height=600,resizable=1,scrollbars=1' : undefined
+                    );
+                };
                 var mimetype = dirEntry.getMimetype();
                 // Due to the iframe sandbox, we have to prevent the PDF viewer from opening in the iframe and instead open it in a new tab
                 // Note that some Replay PDFs have html mimetypes, or can be redirects to PDFs, we need to check the URL as well
@@ -2957,18 +2965,14 @@ function handleClickOnReplayLink (ev, anchor) {
                             return readAndDownloadBinaryContent(zimUrl);
                         }
                     } else {
-                        window.open(pathToArticleDocumentRoot + zimUrl, params.windowOpener === 'tab' ? '_blank' : dirEntry.title,
-                            params.windowOpener === 'window' ? 'toolbar=0,location=0,menubar=0,width=800,height=600,resizable=1,scrollbars=1' : null);
+                        openReplayContainer(pathToArticleDocumentRoot + zimUrl, dirEntry.title);
                     }
                 } else {
                     var thisArticleContainer;
                     // Handle middle-clicks and ctrl-clicks
                     if (ev.ctrlKey || ev.metaKey || ev.button === 1) {
                         var encodedTitle = encodeURIComponent(dirEntry.getTitleOrUrl());
-                        thisArticleContainer = window.open(pathToArticleDocumentRoot + zimUrl,
-                            params.windowOpener === 'tab' ? '_blank' : encodedTitle,
-                            params.windowOpener === 'window' ? 'toolbar=0,location=0,menubar=0,width=800,height=600,resizable=1,scrollbars=1' : null
-                        );
+                        thisArticleContainer = openReplayContainer(pathToArticleDocumentRoot + zimUrl, encodedTitle);
                         // Conditional, because opening a new window can be blocked by the browser
                         if (thisArticleContainer) {
                             appstate.target = 'window';
