@@ -606,7 +606,7 @@ document.getElementById('disableDragAndDropCheck').addEventListener('change', fu
 // Handle switching from jQuery to serviceWorker modes.
 document.getElementById('serviceworkerModeRadio').addEventListener('click', async function () {
     document.getElementById('enableSourceVerificationCheckBox').style.display = '';
-    if (selectedArchive && selectedArchive.isReady() && !(settingsStore.getItem('trustedZimFiles').includes(selectedArchive.file.name)) && params.sourceVerification) {
+    if (selectedArchive && selectedArchive.isReady() && !((settingsStore.getItem('trustedZimFiles') || '').includes(selectedArchive.file.name)) && params.sourceVerification) {
         await verifyLoadedArchive(selectedArchive);
     }
 });
@@ -618,7 +618,7 @@ document.getElementById('jqueryModeRadio').addEventListener('click', function ()
 // Handle switching to serviceWorkerLocal mode for chrome-extension
 document.getElementById('serviceworkerLocalModeRadio').addEventListener('click', async function () {
     document.getElementById('enableSourceVerificationCheckBox').style.display = '';
-    if (selectedArchive && selectedArchive.isReady() && !(settingsStore.getItem('trustedZimFiles').includes(selectedArchive.file.name)) && params.sourceVerification) {
+    if (selectedArchive && selectedArchive.isReady() && !((settingsStore.getItem('trustedZimFiles') || '').includes(selectedArchive.file.name)) && params.sourceVerification) {
         await verifyLoadedArchive(selectedArchive);
     }
 });
@@ -912,7 +912,7 @@ async function verifyLoadedArchive (archive) {
 
     if (response) {
         params.contentInjectionMode = 'serviceworker';
-        var trustedZimFiles = settingsStore.getItem('trustedZimFiles');
+        var trustedZimFiles = settingsStore.getItem('trustedZimFiles') || '';
         var updatedTrustedZimFiles = trustedZimFiles + archive.file.name + '|';
         settingsStore.setItem('trustedZimFiles', updatedTrustedZimFiles, Infinity);
         // Change radio buttons accordingly
@@ -2270,7 +2270,7 @@ async function archiveReadyCallback (archive) {
     // off set sourceVerification in the Settings Store, which init.js reads at boot and no link can write.
     if (params.sourceVerification && (params.contentInjectionMode === 'serviceworker' || params.contentInjectionMode === 'serviceworkerlocal')) {
         // Check if source of the zim file can be trusted.
-        if (!(settingsStore.getItem('trustedZimFiles').includes(archive.file.name))) {
+        if (!((settingsStore.getItem('trustedZimFiles') || '').includes(archive.file.name))) {
             await verifyLoadedArchive(archive);
         }
     }
